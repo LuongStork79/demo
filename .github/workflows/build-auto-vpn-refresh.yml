@@ -1,0 +1,60 @@
+name: Build SideStore Auto VPN Refresh
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - auto-vpn-refresh-10630a1b
+    paths:
+      - '.github/workflows/build-auto-vpn-refresh.yml'
+      - 'AutoVPNRefresh.swift'
+      - 'apply_auto_vpn.py'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out exact nvbik release source
+        uses: actions/checkout@v4
+        with:
+          repository: nvbik/SideStore
+          ref: 10630a1b7d57a8d734c86133e840762426079906
+          submodules: recursive
+          persist-credentials: false
+          path: sidestore
+      - name: Prepare
+        run: |
+          xcodebuild -version
+          command -v ldid || brew install ldid
+          python3 apply_auto_vpn.py sidestore
+          xcrun swiftc -frontend -parse AutoVPNRefresh.swift
+      - name: Build IPA
+        working-directory: sidestore
+        run: |
+          set -o pipefail
+          make build fakesign ipa 2>&1 | tee build-auto-vpn-refresh.log
+          test -f SideStore.ipa
+          unzip -tq SideStore.ipa
+          cp SideStore.ipa "$GITHUB_WORKSPACE/SideStore-0.7.0-10630a1b-AutoVPNRefresh.ipa"
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideStore-AutoVPNRefresh-IPA
+          path: SideStore-0.7.0-10630a1b-AutoVPNRefresh.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideStore-AutoVPNRefresh-build-log
+          path: sidestore/build-auto-vpn-refresh.log
+          if-no-files-found: ignore
+          retention-days: 7
