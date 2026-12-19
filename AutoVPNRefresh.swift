@@ -246,12 +246,12 @@ struct SSAutoVPNRefreshView: View {
                     get: { controller.enabled }, set: { controller.setEnabled($0) }
                 ))
                 .disabled(controller.busy)
-                Button("Bật VPN – Gia hạn – Tắt VPN") {
+                SwiftUI.Button("Bật VPN – Gia hạn – Tắt VPN") {
                     Task { await controller.run(automatic: false) }
                 }
                 .disabled(controller.busy || controller.pendingCleanup)
                 if controller.pendingCleanup {
-                    Button("Ngắt VPN của phiên trước") {
+                    SwiftUI.Button("Ngắt VPN của phiên trước") {
                         Task { await controller.recover() }
                     }
                     .disabled(controller.busy)
