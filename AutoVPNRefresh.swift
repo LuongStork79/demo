@@ -192,21 +192,26 @@ final class SSAutoVPNRefresh: ObservableObject {
         // SideStore last because refreshing SideStore may terminate this process.
         // Persisted pendingCleanup survives that termination.
         let message = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
-            let group = RefreshGroup(dbContext: DatabaseManager.shared.persistentContainer.newBackgroundContext())
-            group.completionHandler = { results in
-                var ok = 0
-                var failed = 0
-                for result in results.values {
+            do {
+                _ = try AppManager.shared.backgroundRefresh(apps, presentsNotifications: true) { result in
                     switch result {
-                    case .success: ok += 1
-                    case .failure: failed += 1
+                    case .failure(let error):
+                        continuation.resume(returning: "Lỗi gia hạn: " + error.localizedDescription)
+                    case .success(let results):
+                        var ok = 0
+                        var failed = 0
+                        for entry in results.values {
+                            switch entry {
+                            case .success: ok += 1
+                            case .failure: failed += 1
+                            }
+                        }
+                        continuation.resume(returning: "Gia hạn: \(ok) thành công, \(failed) lỗi.")
                     }
                 }
-                continuation.resume(returning: "Gia hạn: \(ok) thành công, \(failed) lỗi.")
+            } catch {
+                continuation.resume(returning: "Lỗi gia hạn: " + error.localizedDescription)
             }
-            _ = AppManager.shared.refresh(apps,
-                                         presentingViewController: UIApplication.shared.topViewController(),
-                                         group: group)
         }
 
         if !hadTunnel {
@@ -227,10 +232,16 @@ final class SSAutoVPNRefresh: ObservableObject {
 @MainActor
 struct SSAutoVPNRefreshView: View {
     @ObservedObject private var controller = SSAutoVPNRefresh.shared
+    @State private var backgroundEnabled = UserDefaults.standard.isBackgroundRefreshEnabled
 
     var body: some View {
         List {
             Section {
+                Toggle("Tự gia hạn chạy nền", isOn: $backgroundEnabled)
+                    .onChange(of: backgroundEnabled) { enabled in
+                        UserDefaults.standard.isBackgroundRefreshEnabled = enabled
+                    }
+                    .disabled(controller.busy)
                 Toggle("Tự gia hạn khi mở SideStore", isOn: Binding(
                     get: { controller.enabled }, set: { controller.setEnabled($0) }
                 ))
@@ -250,7 +261,7 @@ struct SSAutoVPNRefreshView: View {
             } header: {
                 Text("AUTO VPN REFRESH")
             } footer: {
-                Text("Cần LocalDevVPN đã cấp quyền và Wi-Fi. Tắt Cellular Refresh để không dùng Phím tắt. Chế độ tự động chỉ chạy ứng dụng còn tối đa 3 ngày khi SideStore mở. VPN có sẵn sẽ được giữ nguyên; LocalDevVPN có thể thay thế VPN khác. Nếu SideStore tự gia hạn làm app đóng, mở lại để hoàn tất ngắt VPN. Không đảm bảo tự chạy khi khóa màn hình.")
+                Text("Cần LocalDevVPN đã cấp quyền và Wi-Fi. Tắt Cellular Refresh để không dùng Phím tắt. Chế độ tự động chỉ chạy ứng dụng còn tối đa 3 ngày khi SideStore mở. VPN có sẵn sẽ được giữ nguyên; LocalDevVPN có thể thay thế VPN khác. Nếu SideStore tự gia hạn làm app đóng, mở lại để hoàn tất ngắt VPN. Chạy nền và thông báo khi khóa màn hình cần Wi-Fi và VPN đã bật; iOS quyết định thời điểm chạy. Không thể tự mở app VPN từ nền.")
             }
         }
         .navigationTitle("Auto VPN Refresh")

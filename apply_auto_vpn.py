@@ -9,6 +9,7 @@ def patch(root):
         "ui": root / "SideStore/Views/Settings/Advanced/UserCustomizations/UserCustomizationsView.swift",
         "scene": root / "AltStore/SceneDelegate.swift",
         "apps": root / "AltStore/My Apps/MyAppsViewController.swift",
+        "delegate": root / "AltStore/AppDelegate.swift",
     }
     files = {k: p.read_text() for k, p in paths.items()}
     def insert(key, anchor, replacement):
@@ -40,6 +41,8 @@ def patch(root):
         }
         #endif
 ''')
+    anchor = "        _ = try? AppManager.shared.backgroundRefresh(installedApps, completionHandler: refreshAppsCompletionHandler)\n"
+    insert("delegate", anchor, "        _ = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: true, completionHandler: refreshAppsCompletionHandler)\n")
     for k, p in paths.items():
         p.write_text(files[k])
         print(f"Patched {p}")
