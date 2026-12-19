@@ -219,7 +219,7 @@ final class SSAutoVPNRefresh: ObservableObject {
             status = message + " Giữ nguyên VPN có sẵn."
         }
         if let presenter = UIApplication.shared.topViewController() {
-            ToastView(text: status).show(in: presenter)
+            ToastView(text: status, detailText: nil).show(in: presenter)
         }
     }
 }
