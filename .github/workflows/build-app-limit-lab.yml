@@ -1,0 +1,65 @@
+name: Build SideStore App Limit Lab
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-app-limit-lab.yml'
+      - 'CapabilityProbe.swift'
+      - 'apply_demo.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-limit-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Check out demo
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out pinned SideStore source
+        uses: actions/checkout@v4
+        with:
+          repository: nvbik/SideStore
+          ref: b601549593bb37153786b361db6f70ea528fdb49
+          submodules: recursive
+          persist-credentials: false
+          path: sidestore
+      - name: Verify Xcode and install packaging tool
+        run: |
+          xcodebuild -version
+          command -v ldid || brew install ldid
+      - name: Validate demo and apply local source overlay
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 apply_demo.py sidestore sidestore
+      - name: Archive and package IPA for normal sideload signing
+        working-directory: sidestore
+        run: |
+          set -o pipefail
+          make build fakesign ipa 2>&1 | tee build-app-limit-lab.log
+          test -f SideStore.ipa
+          unzip -tq SideStore.ipa
+          cp SideStore.ipa "$GITHUB_WORKSPACE/SideStore-AppLimitLab.ipa"
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideStore-AppLimitLab-IPA
+          path: SideStore-AppLimitLab.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideStore-AppLimitLab-build-log
+          path: sidestore/build-app-limit-lab.log
+          if-no-files-found: ignore
+          retention-days: 7
